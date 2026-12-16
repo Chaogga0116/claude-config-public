@@ -1,0 +1,26 @@
+schema_version = 1
+adapter_id = "codex"
+
+[skill]
+allow_implicit_invocation = true
+
+[model]
+strategy = "inherit"
+
+[capabilities]
+repo_inspect = ["shell_command"]
+repo_search = ["shell_command"]
+file_change = ["apply_patch"]
+command_execute = ["shell_command"]
+external_research = ["web"]
+artifact_emit = []
+
+[write_scopes]
+none = "read-only"
+artifacts = "read-only"
+task_files_and_artifacts = "workspace-write"
+
+[paths]
+workflow_file = "~/.codex/team/WORKFLOW.md"
+schema_dir = "~/.codex/team/schemas"
+control_helper = "~/.codex/scripts/dev_team_control.py"

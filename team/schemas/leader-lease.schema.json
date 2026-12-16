@@ -1,0 +1,39 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://dev-team.local/schemas/leader-lease.schema.json",
+  "title": "主導權租約",
+  "description": "唯一 leader 的身分、執行端與 fencing 世代。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "actor_id",
+    "driver",
+    "session_id",
+    "lease_generation",
+    "lease_expires_at"
+  ],
+  "properties": {
+    "actor_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "driver": {
+      "type": "string",
+      "minLength": 1
+    },
+    "session_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "lease_generation": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "lease_expires_at": {
+      "description": "目前主導權租約的絕對到期時間。",
+      "type": "string",
+      "format": "date-time"
+    }
+  },
+  "x-generated": "由 scripts/render_dev_team.py 產生；禁止手改；來源 SHA-256: 3e33f0ff0cbe25ec6c7f48270cf0b49bb8ae83d4f513d1d7c16e57b60f4872b9"
+}

@@ -1,0 +1,148 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://dev-team.local/schemas/readback.schema.json",
+  "title": "Phase 2→3 North Star 需求回讀",
+  "description": "leader 產出、Phase 3 驗證者覆核的機讀回讀產物。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "workflow_digest",
+    "run_id",
+    "task_id",
+    "north_star_digest",
+    "items",
+    "recorded_at",
+    "recorded_by"
+  ],
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "const": "1.0.0"
+    },
+    "workflow_digest": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "run_id": {
+      "$ref": "#/$defs/nonEmptyIdentifier"
+    },
+    "task_id": {
+      "$ref": "#/$defs/nonEmptyIdentifier"
+    },
+    "north_star_digest": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "items": {
+      "description": "現行 run-brief 的 north_star.text 是單一權威條目，因此必須恰為一筆。",
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 1,
+      "items": {
+        "$ref": "#/$defs/readbackItem"
+      }
+    },
+    "recorded_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "recorded_by": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["actor_id", "session_id", "lease_generation"],
+      "properties": {
+        "actor_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "session_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "lease_generation": {
+          "type": "integer",
+          "minimum": 1
+        }
+      }
+    }
+  },
+  "$defs": {
+    "nonEmptyIdentifier": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9._-]*$"
+    },
+    "readbackItem": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["text", "alignment_status", "evidence_file", "disposition"],
+      "properties": {
+        "text": {
+          "description": "North Star 條目原文，禁止改寫或摘要。",
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
+        },
+        "alignment_status": {
+          "type": "string",
+          "enum": ["已達成", "未達成", "已偏離"]
+        },
+        "evidence_file": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "minLength": 1,
+              "pattern": "\\S"
+            }
+          ]
+        },
+        "disposition": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "enum": ["本 run 修正", "進 backlog", "回報使用者"]
+            }
+          ]
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "alignment_status": {
+                "const": "已達成"
+              }
+            },
+            "required": ["alignment_status"]
+          },
+          "then": {
+            "properties": {
+              "evidence_file": {
+                "type": "string",
+                "minLength": 1,
+                "pattern": "\\S"
+              },
+              "disposition": {
+                "type": "null"
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "disposition": {
+                "type": "string",
+                "enum": ["本 run 修正", "進 backlog", "回報使用者"]
+              }
+            }
+          }
+        }
+      ]
+    }
+  }
+}

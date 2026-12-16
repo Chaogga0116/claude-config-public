@@ -1,0 +1,7 @@
+# 由 scripts/render_dev_team.py 產生；禁止手改；來源 SHA-256: 3e33f0ff0cbe25ec6c7f48270cf0b49bb8ae83d4f513d1d7c16e57b60f4872b9
+interface:
+  display_name: "Dev Team"
+  short_description: "由 Codex 主執行緒主持可交接、可驗收的中立多角色開發流程"
+  default_prompt: "$dev-team 請評估並完成目前需求。"
+policy:
+  allow_implicit_invocation: true

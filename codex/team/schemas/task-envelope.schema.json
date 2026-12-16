@@ -1,0 +1,397 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://dev-team.local/schemas/task-envelope.schema.json",
+  "title": "工作封套",
+  "description": "目前主導者分派角色工作時使用的九維契約，外加本 run 的 North Star 與停止條件。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "workflow_digest",
+    "run_id",
+    "task_id",
+    "state_version",
+    "role_id",
+    "leader",
+    "cwd",
+    "protected_assets",
+    "write_authorized",
+    "token_budget",
+    "allowed_paths",
+    "task",
+    "output",
+    "constraints",
+    "success",
+    "memory",
+    "priority",
+    "effort",
+    "dependencies",
+    "fallback",
+    "north_star",
+    "stop_conditions"
+  ],
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "const": "1.2.0"
+    },
+    "workflow_digest": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "run_id": {
+      "$ref": "#/$defs/nonEmptyIdentifier"
+    },
+    "task_id": {
+      "$ref": "#/$defs/nonEmptyIdentifier"
+    },
+    "state_version": {
+      "description": "分派工作時所依據的 run 狀態版本。",
+      "type": "integer",
+      "minimum": 1
+    },
+    "role_id": {
+      "$ref": "#/$defs/roleId"
+    },
+    "leader": {
+      "description": "此工作所屬 run 的唯一主導者快照。",
+      "$ref": "leader-lease.schema.json"
+    },
+    "cwd": {
+      "description": "工作所在 repo 的絕對路徑。",
+      "type": "string",
+      "minLength": 2,
+      "anyOf": [
+        {
+          "pattern": "^[A-Za-z]:[\\\\/].+"
+        },
+        {
+          "pattern": "^/.+"
+        }
+      ]
+    },
+    "protected_assets": {
+      "description": "本工作明確禁止修改的資產或路徑。",
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "write_authorized": {
+      "description": "使用者是否授權此工作修改檔案。",
+      "type": "boolean"
+    },
+    "token_budget": {
+      "description": "由工作區層係數表推導的角色工作 token 上限；實際用量只採 leader 側計費實測值。",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "limit",
+        "coefficient_class"
+      ],
+      "properties": {
+        "limit": {
+          "description": "本次角色工作的 token 上限。",
+          "type": "integer",
+          "minimum": 1
+        },
+        "coefficient_class": {
+          "description": "推導上限時採用的歷史係數類別；數值正本在工作區層 AGENTS.md。",
+          "type": "string",
+          "enum": [
+            "implementation",
+            "analysis",
+            "convergence"
+          ]
+        }
+      }
+    },
+    "north_star": {
+      "description": "本 run 唯一的成功定義；text 是使用者原話逐字，禁止改寫或摘要。",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "text",
+        "source",
+        "digest"
+      ],
+      "properties": {
+        "text": {
+          "description": "使用者原話逐字內容。pattern 禁止 CR，確保跨作業系統雜湊一致。",
+          "type": "string",
+          "minLength": 1,
+          "pattern": "^[^\\r]*$"
+        },
+        "source": {
+          "description": "可核對出處，格式為『project 相對路徑#段落錨點』。",
+          "type": "string",
+          "minLength": 3,
+          "pattern": "^[^#]+#\\S+$"
+        },
+        "digest": {
+          "description": "text 的 UTF-8 位元組 SHA-256，不做任何正規化。",
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        }
+      }
+    },
+    "stop_conditions": {
+      "description": "本工作的機器可判定停止條件；不可判定者不得列入。",
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "$ref": "#/$defs/stopCondition"
+      }
+    },
+    "task": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "objective",
+        "scope"
+      ],
+      "properties": {
+        "objective": {
+          "type": "string",
+          "minLength": 1
+        },
+        "scope": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    },
+    "output": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "artifact_type",
+        "path",
+        "format"
+      ],
+      "properties": {
+        "artifact_type": {
+          "type": "string",
+          "minLength": 1
+        },
+        "path": {
+          "type": "string",
+          "minLength": 1
+        },
+        "format": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "constraints": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "success": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "criteria",
+        "verifier"
+      ],
+      "properties": {
+        "criteria": {
+          "description": "此工作唯一適用的可觀測驗收條件。",
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "verifier": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/roleId"
+            },
+            {
+              "type": "string",
+              "const": "leader"
+            }
+          ]
+        }
+      }
+    },
+    "memory": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "input_files",
+        "context_policy"
+      ],
+      "properties": {
+        "input_files": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "context_policy": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "priority": {
+      "type": "string",
+      "enum": [
+        "P0",
+        "P1",
+        "P2"
+      ]
+    },
+    "effort": {
+      "type": "string",
+      "enum": [
+        "low",
+        "medium",
+        "high"
+      ]
+    },
+    "dependencies": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "$ref": "#/$defs/nonEmptyIdentifier"
+      }
+    },
+    "fallback": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "max_attempts",
+        "on_failure",
+        "escalate_to_user"
+      ],
+      "properties": {
+        "max_attempts": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 3
+        },
+        "on_failure": {
+          "type": "string",
+          "minLength": 1
+        },
+        "escalate_to_user": {
+          "type": "boolean"
+        }
+      }
+    },
+    "allowed_paths": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "write_authorized": {
+            "const": true
+          }
+        },
+        "required": [
+          "write_authorized"
+        ]
+      },
+      "then": {
+        "properties": {
+          "allowed_paths": {
+            "minItems": 1
+          }
+        }
+      }
+    }
+  ],
+  "$defs": {
+    "nonEmptyIdentifier": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9._-]*$"
+    },
+    "stopCondition": {
+      "description": "單條停止條件；evidence_kind 是封閉列舉，對應三種可判定來源。",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "statement",
+        "evidence_kind",
+        "verifier"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/nonEmptyIdentifier"
+        },
+        "statement": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
+        },
+        "evidence_kind": {
+          "description": "file＝project 內既有檔案；command_exit＝非空 command 加 exit_code；record＝run 紀錄。",
+          "type": "string",
+          "enum": [
+            "file",
+            "command_exit",
+            "record"
+          ]
+        },
+        "verifier": {
+          "description": "判定者必須是非實作者，承接 G9。",
+          "oneOf": [
+            {
+              "$ref": "#/$defs/roleId"
+            },
+            {
+              "type": "string",
+              "const": "leader"
+            }
+          ]
+        }
+      }
+    },
+    "roleId": {
+      "type": "string",
+      "enum": [
+        "acceptance-lister",
+        "architect",
+        "backend-engineer",
+        "doc-writer",
+        "frontend-engineer",
+        "platform-engineer",
+        "product-designer",
+        "product-owner",
+        "qa",
+        "scrum-master",
+        "security-reviewer",
+        "system-designer",
+        "test-engineer",
+        "web-researcher"
+      ]
+    }
+  },
+  "x-generated": "由 scripts/render_dev_team.py 產生；禁止手改；來源 SHA-256: 3e33f0ff0cbe25ec6c7f48270cf0b49bb8ae83d4f513d1d7c16e57b60f4872b9"
+}

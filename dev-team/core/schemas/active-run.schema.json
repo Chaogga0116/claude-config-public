@@ -1,0 +1,60 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://dev-team.local/schemas/active-run.schema.json",
+  "title": "有效 run 排他租約",
+  "description": "專案目前唯一有效 run 的權威 leader claim；必須以排他建立或帶 fencing 的原子交易更新。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "workflow_digest",
+    "run_id",
+    "task_id",
+    "state_version",
+    "state_file",
+    "leader",
+    "claimed_at",
+    "updated_at"
+  ],
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "const": "1.0.0"
+    },
+    "workflow_digest": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "run_id": {
+      "$ref": "#/$defs/nonEmptyIdentifier"
+    },
+    "task_id": {
+      "$ref": "#/$defs/nonEmptyIdentifier"
+    },
+    "state_version": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "state_file": {
+      "type": "string",
+      "minLength": 1
+    },
+    "leader": {
+      "$ref": "leader-lease.schema.json"
+    },
+    "claimed_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "updated_at": {
+      "type": "string",
+      "format": "date-time"
+    }
+  },
+  "$defs": {
+    "nonEmptyIdentifier": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9._-]*$"
+    }
+  }
+}

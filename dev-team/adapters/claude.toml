@@ -1,0 +1,30 @@
+schema_version = 1
+adapter_id = "claude"
+
+[model]
+strategy = "tier-map"
+
+[tiers]
+reasoning = "opus"
+implementation = "sonnet"
+economy = "haiku"
+
+[capabilities]
+repo_inspect = ["Read"]
+repo_search = ["Glob", "Grep"]
+file_change = ["Write", "Edit"]
+command_execute = ["Bash"]
+external_research = ["WebSearch", "WebFetch"]
+artifact_emit = []
+
+[write_scopes]
+none = "instructions-only"
+artifacts = "artifacts-only"
+task_files_and_artifacts = "workspace-write"
+
+[paths]
+workflow_file = "~/.claude/team/WORKFLOW.md"
+schema_dir = "~/.claude/team/schemas"
+control_helper = "~/.claude/scripts/dev_team_control.py"
+legacy_state_file = ".claude/loop-state.md"
+legacy_handoff_file = ".claude/outputs/phase{phase}_{role}.md"

@@ -1,0 +1,474 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://dev-team.local/schemas/handoff.schema.json",
+  "title": "角色交接資料",
+  "description": "角色完成、部分完成或受阻時交給下游的結構化資料。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "workflow_digest",
+    "run_id",
+    "task_id",
+    "state_version",
+    "leader_actor_id",
+    "lease_generation",
+    "status",
+    "from",
+    "to",
+    "output_files",
+    "constraints",
+    "blockers",
+    "struggle",
+    "verification",
+    "unresolved_risks",
+    "payload"
+  ],
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "const": "2.0.0"
+    },
+    "workflow_digest": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "run_id": {
+      "$ref": "#/$defs/nonEmptyIdentifier"
+    },
+    "task_id": {
+      "$ref": "#/$defs/nonEmptyIdentifier"
+    },
+    "state_version": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "leader_actor_id": {
+      "description": "產出交接資料時的主導者識別。",
+      "type": "string",
+      "minLength": 1
+    },
+    "lease_generation": {
+      "description": "產出交接資料時的主導者租約世代，用於拒絕過期寫入。",
+      "type": "integer",
+      "minimum": 1
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "completed",
+        "partial",
+        "blocked"
+      ]
+    },
+    "from": {
+      "$ref": "#/$defs/roleId"
+    },
+    "to": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "oneOf": [
+          {
+            "$ref": "#/$defs/roleId"
+          },
+          {
+            "type": "string",
+            "const": "leader"
+          }
+        ]
+      }
+    },
+    "output_files": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "constraints": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "blockers": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "code",
+          "description",
+          "requires_user"
+        ],
+        "properties": {
+          "code": {
+            "$ref": "#/$defs/nonEmptyIdentifier"
+          },
+          "description": {
+            "type": "string",
+            "minLength": 1
+          },
+          "requires_user": {
+            "type": "boolean"
+          }
+        }
+      }
+    },
+    "struggle": {
+      "oneOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "description",
+            "attempts",
+            "recommended_next_step"
+          ],
+          "properties": {
+            "description": {
+              "type": "string",
+              "minLength": 1
+            },
+            "attempts": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "recommended_next_step": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        }
+      ]
+    },
+    "verification": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "round",
+        "checks"
+      ],
+      "properties": {
+        "round": {
+          "description": "獨立驗證與返工的輪次，第一輪為 1。",
+          "type": "integer",
+          "minimum": 1
+        },
+        "checks": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/verificationCheck"
+          }
+        }
+      }
+    },
+    "unresolved_risks": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "pattern": "\\S"
+      }
+    },
+    "facts": {
+      "description": "交接若引用使用者發言，必須在此宣告原文與可核對出處；未引用時可省略或使用空陣列。",
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "$ref": "#/$defs/userQuoteFact"
+      }
+    },
+    "payload": {
+      "type": "object"
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "status": {
+            "const": "blocked"
+          }
+        },
+        "required": [
+          "status"
+        ]
+      },
+      "then": {
+        "properties": {
+          "blockers": {
+            "minItems": 1
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "status": {
+            "const": "completed"
+          }
+        },
+        "required": [
+          "status"
+        ]
+      },
+      "then": {
+        "properties": {
+          "verification": {
+            "properties": {
+              "checks": {
+                "minItems": 1,
+                "items": {
+                  "allOf": [
+                    {
+                      "$ref": "#/$defs/verificationCheck"
+                    },
+                    {
+                      "properties": {
+                        "result": {
+                          "const": "passed"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  ],
+  "$defs": {
+    "nonEmptyIdentifier": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9._-]*$"
+    },
+    "roleId": {
+      "type": "string",
+      "enum": [
+        "acceptance-lister",
+        "architect",
+        "backend-engineer",
+        "doc-writer",
+        "frontend-engineer",
+        "platform-engineer",
+        "product-designer",
+        "product-owner",
+        "qa",
+        "scrum-master",
+        "security-reviewer",
+        "system-designer",
+        "test-engineer",
+        "web-researcher"
+      ]
+    },
+    "userQuoteFact": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "quote",
+        "source"
+      ],
+      "properties": {
+        "quote": {
+          "description": "逐字引用的使用者發言。",
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
+        },
+        "source": {
+          "description": "project 內既有檔案與非空錨點，格式為 path#anchor。",
+          "type": "string",
+          "pattern": "^[^#]+#\\S+$"
+        }
+      }
+    },
+    "verificationCheck": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "criterion_ref",
+        "method",
+        "command",
+        "exit_code",
+        "result",
+        "evidence_file",
+        "environment_note"
+      ],
+      "properties": {
+        "criterion_ref": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
+        },
+        "method": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
+        },
+        "command": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "minLength": 1,
+              "pattern": "\\S"
+            }
+          ]
+        },
+        "exit_code": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "integer"
+            }
+          ]
+        },
+        "result": {
+          "type": "string",
+          "enum": [
+            "passed",
+            "failed",
+            "not_run"
+          ]
+        },
+        "evidence_file": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "minLength": 1,
+              "pattern": "\\S"
+            }
+          ]
+        },
+        "environment_note": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "minLength": 1,
+              "pattern": "\\S"
+            }
+          ]
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "result": {
+                "const": "passed"
+              }
+            },
+            "required": [
+              "result"
+            ]
+          },
+          "then": {
+            "anyOf": [
+              {
+                "properties": {
+                  "evidence_file": {
+                    "type": "string",
+                    "minLength": 1,
+                    "pattern": "\\S"
+                  }
+                },
+                "required": [
+                  "evidence_file"
+                ]
+              },
+              {
+                "properties": {
+                  "command": {
+                    "type": "string",
+                    "minLength": 1,
+                    "pattern": "\\S"
+                  },
+                  "exit_code": {
+                    "type": "integer",
+                    "const": 0
+                  }
+                },
+                "required": [
+                  "command",
+                  "exit_code"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "result": {
+                "const": "passed"
+              },
+              "exit_code": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "result",
+              "exit_code"
+            ]
+          },
+          "then": {
+            "properties": {
+              "exit_code": {
+                "const": 0
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "result": {
+                "const": "not_run"
+              }
+            },
+            "required": [
+              "result"
+            ]
+          },
+          "then": {
+            "properties": {
+              "environment_note": {
+                "type": "string",
+                "minLength": 1,
+                "pattern": "\\S"
+              }
+            }
+          }
+        }
+      ]
+    }
+  },
+  "x-generated": "由 scripts/render_dev_team.py 產生；禁止手改；來源 SHA-256: 3e33f0ff0cbe25ec6c7f48270cf0b49bb8ae83d4f513d1d7c16e57b60f4872b9"
+}

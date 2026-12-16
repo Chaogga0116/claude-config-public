@@ -1,0 +1,454 @@
+schema_version = "1.0.0"
+workflow_id = "dev-team"
+entry_description = "使用者要求多角色協作、完整開發與驗收流程，或適用規則要求團隊流程時使用；先依任務路由決定承接端。一般問答、單一步驟修改與已委派的局部子任務不自行啟動團隊。"
+workflow_version = "1.2.0"
+default_language = "zh-Hant"
+role_ids = [
+  "acceptance-lister",
+  "architect",
+  "backend-engineer",
+  "doc-writer",
+  "frontend-engineer",
+  "platform-engineer",
+  "product-designer",
+  "product-owner",
+  "qa",
+  "scrum-master",
+  "security-reviewer",
+  "system-designer",
+  "test-engineer",
+  "web-researcher",
+]
+mode_evaluation_order = ["fix", "nano", "micro", "fast", "full"]
+
+[paths]
+run_root = "{project}/.dev-team/runs/{run_id}"
+active_run_file = "{project}/.dev-team/active-run.json"
+state_file = "{project}/.dev-team/runs/{run_id}/state.json"
+run_brief_file = "{project}/.dev-team/runs/{run_id}/run-brief.json"
+readback_file = "{project}/.dev-team/runs/{run_id}/readback.json"
+artifact_file = "{project}/.dev-team/runs/{run_id}/artifacts/phase{phase}_{role}.md"
+handoff_file = "{project}/.dev-team/runs/{run_id}/handoffs/phase{phase}_{role}.json"
+
+[coordination]
+leader_scope = "project"
+maximum_active_leaders = 1
+authority_file = "active_run_file"
+support_roles = ["web-researcher"]
+support_role_policy = "角色提出研究請求，由唯一 leader 委派 web-researcher；支援角色不進入固定 Phase，也不得成為主導者。"
+on_demand_roles = ["product-designer", "security-reviewer", "platform-engineer"]
+on_demand_role_policy = "Pre-flight 必須逐一評估條件式角色；只委派命中者並在 run 狀態記錄角色與理由。條件式角色不進入固定 mode stage，也不得自行加入流程。"
+role_policy = "所有具名角色都是非 leader 執行者；不得取得或更新 leader 租約、推進 Phase、改寫控制狀態、啟動其他角色或子代理。需要研究或追加工作時，只能在交接資料中向 leader 提出請求。"
+leader_claim_policy = "control = leased 的模式：完成 Pre-flight 與必要確認後、委派任何角色前，執行端必須透過共用控制交易，在專案排他鎖內建立 state_file 並原子發布 active_run_file。只有整筆交易成功者能成為 leader；檔案已存在時不得另開 run 或委派工作，必須回報目前 leader。"
+leader_guard_policy = "目前 leader 在每次委派新角色、接收角色成果、執行 leader 自有檔案寫入或推進工作前，必須用最近一次成功交易回傳的完整 fencing 執行唯讀 guard。只有租約未過期、兩份狀態一致且回傳 GUARD_OK 時才能繼續；任何失敗都必須立即停止主持與後續分派。"
+leader_renewal_policy = "只有 active_run_file 記錄的 actor_id、session_id、state_version 與 lease_generation 全部相符時才能續租；交易須在專案排他鎖內先原子更新權威 active_run_file，再同步 state_file。若中斷，以 active_run_file 為準修復鏡像。"
+state_update = "每次狀態轉換都以遞增版本號原子寫入。"
+state_transition_policy = "Phase、status、completed_stages 或 next_action 只能透過共用 transition 交易更新；leader 必須先以同一份完整 fencing 對本次 handoff 執行唯讀 validate-handoff，只有 HANDOFF_VALID 才可送出 transition；transition 必須帶同一 handoff_file，並在同一把控制鎖內重新驗證完整 fencing、有效租約、canonical schema、handoff 狀態與所有 output/evidence 路徑後，才遞增 state_version、先原子更新 active_run_file、同步 state_file，並把新 fencing 回傳給 leader。"
+takeover_policy = "前任 leader 明確釋放後，新執行端使用一般 claim；只有目前時間已晚於 leader.lease_expires_at 時，另一執行端才能以 active_run_file 的既有 run_id、state_version、actor_id、session_id 與 lease_generation 為完整 fencing 執行 takeover。租約仍有效時一律拒絕，交易失敗也不得接手。"
+leader_release_policy = "只有目前 leader 能以最近一次成功交易回傳的完整 fencing，在專案排他鎖內原子關閉 active_run_file，再保存 released state。只有整筆交易成功回傳後才算釋放；失敗時不得自稱已釋放。"
+concurrent_write_policy = "非目前主導者不得推進 Phase、改寫狀態或分派新工作。"
+upgrade_policy = "dev-team 控制工具、workflow 或 handoff schema 升版前，操作者必須逐一確認所有共用該安裝根的已知 project 都是 status=idle；安裝器沒有全域 project 登錄可自動枚舉。active run 必須由原安裝完成並 release；若使用者明確作廢，仍須先用原安裝依 takeover/release 契約關閉，再以新安裝重開。不得在 run 中途切換控制工具、workflow 或 handoff schema。"
+lightweight_protocol = "control = receipt 的模式（Nano、Fix）不呼叫控制工具的 claim、guard、validate-handoff、transition、renew、takeover、release，也不寫 active_run_file、state_file、handoff_file。開工前：以 ledger-status 唯讀確認該功能群 forced_full 不為 true，為 true 時改走 Full 並以 claim 建 run；確認 active_run_file 不存在，存在時不得開工並回報目前 leader；在 .dev-team/runs/{run_id}/acceptance.md 寫下逐條可執行的驗收清單。實作完成後：由非作者（Fix 為 qa，Nano 為主持者）逐條執行並把結果寫回清單；全部 passed 才以 review_receipt.py record 對全部變更檔產生驗證收據，real_entry 寫清單路徑與實際驗收指令摘要，任一條未通過不得產收據。完成＝清單全數 passed，且最新收據與 HEAD 相符。"
+
+[coordination.on_demand_role_triggers]
+product-designer = [
+  "使用者流程或資訊層級改變",
+  "版面、互動狀態或視覺回饋改變",
+  "需要新增或調整無障礙行為",
+]
+security-reviewer = [
+  "認證、授權或祕密值處理改變",
+  "涉及財務資料、個人資料、檔案上傳或動態 SQL",
+  "外部介接、信任邊界或依賴曝險改變",
+]
+platform-engineer = [
+  "建置、封裝、IIS 或 CI/CD 改變",
+  "環境設定、部署清單或交付檔案改變",
+  "監控、健康檢查或回復流程改變",
+]
+
+[coordination.on_demand_role_routes]
+product-designer = "需求完成後、acceptance-lister 與前端實作前產出設計契約。"
+security-reviewer = "設計完成後先產出威脅模型；實作完成後、qa 前由非實作者再次覆核。"
+platform-engineer = "涉及交付設計時於實作前加入；建置或部署變更完成後、qa 或 finalization 前驗證。"
+
+[[invariants]]
+id = "single-leader"
+statement = "control = leased 的模式：每個專案在任一時間至多有一個有效 active run，因此同一任務不可能同時有兩位 leader。"
+verification = "active_run_file 是唯一權威租約；只有原子 claim 或符合 fencing 前置條件的 takeover 能改變 leader。"
+
+[[invariants]]
+id = "atomic-leader-claim"
+statement = "control = leased 的模式：執行端不得先自稱 leader 再補寫狀態；必須先取得 active_run_file 的排他 claim。"
+verification = "任何角色委派前，active_run_file 與 run-state 都已存在且通過 schema，兩者的 run_id、leader 與 state_version 一致。"
+
+[[invariants]]
+id = "pinned-workflow"
+statement = "run 建立時固定 workflow digest，中途不得靜默切換規則版本。"
+verification = "每份工作封套與交接資料的 workflow_digest 都等於 state_file 所記錄值。"
+
+[[invariants]]
+id = "file-handoff"
+statement = "角色交棒只傳遞檔案參照與結構化摘要，不傳遞完整上游對話。"
+verification = "下游工作封套僅列必要輸入檔案，交接資料符合 handoff schema。"
+
+[preflight]
+ambiguous_question_limit = 1
+confirmation_required = true
+confirmation_bypass = "使用者已明確要求直接執行時可略過再次確認。"
+report_fields = ["mode", "reason", "role_path", "on_demand_roles", "on_demand_reasons", "token_estimate"]
+no_match_action = "只詢問一個最關鍵問題，取得答案後重新判定。"
+
+[mode_matching]
+excludes = "任一條目命中即排除該模式；此條先於其他條件評估，任何情況都不跳過。"
+sufficient = "任一條目命中即直接判定該模式，跳過 match_all 與 match_any；但不跳過 excludes。空陣列表示該模式沒有充分條件。"
+match_all = "全部條目命中才通過；空陣列視為不設限。"
+match_any = "至少一個條目命中才通過；空陣列視為不設限。"
+evaluation = "依 mode_evaluation_order 逐一評估，取第一個通過的模式；全部未通過時不得自行選定模式，依 preflight.no_match_action 處理。"
+unknown_signal = "未宣告的 signal 一律視為未命中；判定輸入只接受本檔已定義的 signal id，出現未定義 id 即為輸入錯誤並拒絕判定。"
+
+[verification]
+rework_limit = 3
+
+[modes.fix]
+display_name = "Fix"
+priority = 10
+control = "receipt"
+match_all = [
+  { id = "defect-fix-request", text = "需求是修正既有缺陷" },
+  { id = "root-cause-located", text = "根因已知或可直接定位受影響層" },
+]
+match_any = [
+  { id = "frontend-only-impact", text = "只影響前端" },
+  { id = "backend-only-impact", text = "只影響後端" },
+  { id = "impact-scope-known", text = "影響範圍已明確" },
+]
+excludes = [
+  { id = "needs-architecture-decision", text = "需要新增架構決策" },
+  { id = "needs-new-data-structure", text = "需要新增資料結構" },
+  { id = "needs-cross-module-deployment", text = "需要跨模組部署設計" },
+]
+sufficient = []
+token_estimate = "實測 n=2（run_usage billable）：約 0.5M–5.7M token"
+confirmation_required = true
+description = "由受影響層的實作者先在回報症狀的同一層重現，並列出修好後第一次會執行到的寫入與回呼，再修正；由 qa 依原驗收標準驗證。"
+
+[[modes.fix.stages]]
+id = "implementation"
+phase = 1
+execution = "select_one"
+roles = ["frontend-engineer", "backend-engineer"]
+role_selector = "依缺陷所在層選擇一位實作者。"
+
+[[modes.fix.stages]]
+id = "verification"
+phase = 2
+execution = "sequential"
+roles = ["qa"]
+
+[modes.nano]
+display_name = "Nano"
+priority = 20
+control = "receipt"
+match_all = [
+  { id = "change-under-three-files", text = "預估變更不超過三個檔案" },
+  { id = "no-new-interface-contract", text = "不新增介面契約" },
+  { id = "no-data-structure-change", text = "不新增或修改資料結構" },
+]
+match_any = [
+  { id = "single-frontend-change", text = "單一前端變更" },
+  { id = "single-backend-change", text = "單一後端變更" },
+  { id = "small-config-or-doc-change", text = "小型設定或文件變更" },
+]
+excludes = [
+  { id = "pure-defect-fix-with-known-root-cause", text = "根因已知的純缺陷修正" },
+  { id = "needs-multi-role-planning", text = "需要多角色規劃" },
+  { id = "needs-deployment-design", text = "需要部署設計" },
+]
+sufficient = []
+token_estimate = "尚無實測，逐案估算"
+confirmation_required = true
+description = "由一位最合適的實作者直接完成，不啟動規劃角色。"
+
+[[modes.nano.stages]]
+id = "implementation"
+phase = 1
+execution = "select_one"
+roles = ["frontend-engineer", "backend-engineer", "doc-writer"]
+role_selector = "依實際變更類型選擇一位實作者。"
+
+[modes.micro]
+display_name = "Micro"
+priority = 30
+control = "leased"
+match_all = [
+  { id = "change-four-to-twenty-files", text = "預估變更四至二十個檔案" },
+  { id = "no-backend-data-or-deployment", text = "不涉及後端介面、資料結構或部署" },
+]
+match_any = [
+  { id = "ui-feature", text = "介面功能" },
+  { id = "interaction-flow", text = "互動流程" },
+  { id = "frontend-only-application", text = "純前端應用" },
+  { id = "backend-logic-or-service-change", text = "後端邏輯或服務變更" },
+]
+excludes = [
+  { id = "any-backend-interface-change", text = "任何後端介面變更" },
+  { id = "any-data-structure-change", text = "任何資料結構變更" },
+  { id = "cross-module-deployment", text = "跨模組部署" },
+]
+sufficient = []
+token_estimate = "尚無實測，逐案估算"
+confirmation_required = true
+description = "以最小產品路徑完成需求、清單、實作與驗收；層別無關，前端或後端皆可。"
+
+[[modes.micro.stages]]
+id = "requirements"
+phase = 0
+execution = "sequential"
+roles = ["product-owner"]
+
+[[modes.micro.stages]]
+id = "acceptance"
+phase = 1
+execution = "sequential"
+roles = ["acceptance-lister"]
+
+[[modes.micro.stages]]
+id = "implementation"
+phase = 2
+execution = "select_one"
+roles = ["frontend-engineer", "backend-engineer"]
+role_selector = "依需求所在層選擇一位實作者。"
+
+[[modes.micro.stages]]
+id = "verification"
+phase = 3
+execution = "sequential"
+roles = ["qa"]
+
+[modes.fast]
+display_name = "Fast"
+priority = 40
+control = "leased"
+match_all = [
+  { id = "backend-interface-or-data-structure", text = "涉及後端介面或資料結構" },
+  { id = "single-module-scope", text = "範圍限於單一模組" },
+]
+match_any = [
+  { id = "add-or-change-backend-interface", text = "新增或調整後端介面" },
+  { id = "add-or-change-data-structure", text = "新增或調整資料結構" },
+  { id = "single-module-full-stack", text = "單模組前後端串接" },
+]
+excludes = [
+  { id = "multi-module-with-deployment", text = "多模組且包含部署工作" },
+]
+sufficient = []
+token_estimate = "實測 n=5（run_usage billable）：中位數約 11.8M，範圍約 0.85M–17.8M token"
+confirmation_required = true
+description = "完成需求、架構、詳細設計、驗收清單、並行實作、測試與最終驗收。"
+
+[[modes.fast.stages]]
+id = "requirements"
+phase = 0
+execution = "sequential"
+roles = ["product-owner"]
+
+[[modes.fast.stages]]
+id = "architecture"
+phase = 1
+execution = "sequential"
+roles = ["architect", "system-designer", "acceptance-lister"]
+
+[[modes.fast.stages]]
+id = "implementation"
+phase = 2
+execution = "coordinated_parallel"
+roles = ["frontend-engineer", "backend-engineer", "test-engineer"]
+
+[[modes.fast.stages]]
+id = "verification"
+phase = 3
+execution = "sequential"
+roles = ["qa"]
+
+[modes.full]
+display_name = "Full"
+priority = 50
+control = "leased"
+match_all = [
+  { id = "multi-module-requirement", text = "需求跨多個模組" },
+  { id = "deployment-or-full-delivery", text = "包含部署或完整交付工作" },
+]
+match_any = [
+  { id = "needs-staged-convergence", text = "需要多階段收斂" },
+  { id = "needs-full-documentation", text = "需要同步完整文件" },
+  { id = "needs-sprint-governance", text = "需要切分多個 Sprint" },
+]
+excludes = []
+sufficient = ["needs-sprint-governance"]
+token_estimate = "實測 n=1（run_usage billable，單一 Sprint 分段）：約 1.1M token"
+confirmation_required = true
+description = "在 Fast 路徑上加入階段收斂、Sprint 管理與完整文件交付。"
+
+[[modes.full.stages]]
+id = "requirements"
+phase = 0
+execution = "sequential"
+roles = ["product-owner", "scrum-master"]
+
+[[modes.full.stages]]
+id = "architecture"
+phase = 1
+execution = "sequential"
+roles = ["architect", "system-designer", "acceptance-lister", "scrum-master"]
+
+[[modes.full.stages]]
+id = "implementation"
+phase = 2
+execution = "coordinated_parallel"
+roles = ["frontend-engineer", "backend-engineer", "test-engineer", "doc-writer"]
+
+[[modes.full.stages]]
+id = "verification"
+phase = 3
+execution = "sequential"
+roles = ["qa"]
+
+[[modes.full.stages]]
+id = "finalization"
+phase = 4
+execution = "sequential"
+roles = ["doc-writer", "scrum-master"]
+
+[[rules]]
+id = "G1"
+name = "Pre-flight 確認"
+trigger = "任何多角色流程啟動前。"
+action = "依 mode_evaluation_order 判定最低成本模式，逐一評估 on_demand_role_triggers，回報模式、理由、固定角色路徑、命中的條件式角色與 token 預估；除非使用者已要求直接執行，否則等待一句確認。"
+verification = "run 狀態保留模式判定、使用者確認、命中的條件式角色與逐角理由；未命中的條件式角色沒有被分派，且確認前沒有角色工作被分派。"
+
+[[rules]]
+id = "G2"
+name = "檔案中繼"
+trigger = "任何角色產出需要交棒時。"
+action = "將成果寫入 artifact_file，將逐項驗證結果、證據檔與 unresolved_risks 寫入結構化 handoff_file；下游只接收必要檔案路徑。無法自行持久化的角色由目前主導者代為寫入。"
+verification = "leader 以 validate-handoff 確認交接符合 schema、驗證檢查與未解風險完整，且所有 output_files 與 evidence_file 都在 project 內並存在；只有 HANDOFF_VALID 的必要檔案路徑可交給下游。control = receipt 的模式以驗收清單與驗證收據取代 handoff_file 與 validate-handoff。"
+
+[[rules]]
+id = "G3"
+name = "實際技術棧優先"
+trigger = "實作既有專案。"
+action = "以目標 repo 的實際技術棧、現有慣例與專案規則為準；只有全新專案才採用另行登記的預設。"
+verification = "工作封套明列目標技術棧，實作未擅自替換既有框架。"
+
+[[rules]]
+id = "G4"
+name = "外科手術修改"
+trigger = "修改既有程式碼。"
+action = "只改任務必需範圍，不重排、不順手重構、不混入無關清理。"
+verification = "差異範圍可直接對應工作封套；明顯超界時由 qa 退回。"
+
+[[rules]]
+id = "G5"
+name = "端到端驗收"
+trigger = "新增資料來源或介面端點。"
+action = "驗收清單至少包含一條從產生到實際被消費的完整鏈。"
+verification = "只有產生端、沒有消費端的項目不得標記完成。"
+
+[[rules]]
+id = "G6"
+name = "死碼清除"
+trigger = "新路徑取代舊路徑。"
+action = "同次移除舊碼，或標示淘汰並登記後續移除工作。"
+verification = "搜尋被取代符號；仍被執行路徑引用且無淘汰標記時不通過。"
+
+[[rules]]
+id = "G7"
+name = "執行路徑必跑"
+trigger = "修改外部指令呼叫、介面旗標或外部服務整合。"
+action = "驗收至少執行一次真實 smoke test，將方法、命令、exit code、結果與證據檔寫入 verification.checks；執行環境不具備必要能力時記為 not_run，並在 environment_note 說明缺少的能力。"
+verification = "completed handoff 至少有一筆 passed 的真實 smoke test，且該檢查具有 project 內既有 evidence_file，或記錄非空 command 與 exit_code 0；failed 或 not_run 不得標成 completed，模擬結果不能取代真實驗證。control = receipt 的模式改以驗收清單中該條 passed 的實際指令與 exit code 為證。"
+
+[[rules]]
+id = "G8"
+name = "工作樹隔離"
+trigger = "兩位以上實作者並行修改檔案。"
+action = "每位實作者使用獨立工作樹，目前主導者依相依順序整合。"
+verification = "沒有兩位實作者在同一工作樹競寫同一檔案。"
+
+[[rules]]
+id = "G9"
+name = "停止條件與實作分離"
+trigger = "實作 Phase 準備收尾。"
+action = "工作封套附上機器可驗證的停止條件，交由非實作者判定；每輪把 verification.round、逐項結果、證據檔與未解風險寫入 handoff。驗證失敗不得完成；環境無法執行時以 not_run 加 environment_note，並保持 partial 或 blocked；連續三輪未通過即升級給使用者。"
+verification = "實作者沒有自我宣告完成；validate-handoff 回傳 HANDOFF_VALID，verification.round 是正整數且可量測返工輪次，返工封鎖只讀 verification.rework_limit，completed 的所有檢查均為 passed。control = receipt 的模式改以驗收清單逐條結果與驗證收據判定。"
+
+[[rules]]
+id = "G10"
+name = "合併請求交付"
+trigger = "Fast 或 Full 模式準備交付。"
+action = "使用功能分支與合併請求，內容附驗收狀況；使用者完成合併才算交付。任何模式都不得未經確認推送主分支。"
+verification = "交付資料含分支、合併請求與使用者確認紀錄。"
+
+[[rules]]
+id = "G11"
+name = "run 狀態快照"
+trigger = "control = leased 的模式建立 run、每個 Phase 結束、leader 續租、接手、釋放或完成。"
+action = "建立 run 時依 leader_claim_policy 完成共用控制交易；每次受控工作前依 leader_guard_policy 驗證主導權，每次 transition 前依 state_transition_policy 驗證 handoff，Phase 與進度只透過受控交易更新。完成時先驗證 completed handoff、transition 為 completed，再依 leader_release_policy 關閉 active run。"
+verification = "所有 control = leased 的模式都能只依 active_run_file、state_file 與已驗證交接檔安全接續；transition 未在同一控制鎖內重新取得有效 fencing 並驗證 handoff 時，controller 不會改寫 active_run_file 或 state_file。"
+
+[[rules]]
+id = "G12"
+name = "驗收認證直通"
+trigger = "qa 驗證需要登入的介面。"
+action = "使用該專案規則檔指定的服務端金鑰 header，值由環境設定取得；header 名稱不寫在本檔。禁止取得、顯示或記錄使用者密碼。"
+verification = "驗收紀錄只顯示認證方式與結果，不包含祕密值。"
+
+[[rules]]
+id = "G13"
+name = "工作封套九維檢查"
+trigger = "目前主導者準備分派任何角色工作。"
+action = "確認 task、output、constraints、success、memory、priority、effort、dependencies、fallback 九個維度皆明確，task.scope 為可枚舉項，並附上有推導類別的 token 上限。"
+verification = "分派必須經由控制工具的 dispatch 交易完成：封套符合 task-envelope schema、token_budget 上限有效、north_star 與 run 契約檔封存值逐字一致、至少一條可判定的停止條件；Phase 3 以上另須有合法需求回讀產物並列入封套輸入；任一項不符即不寫入分派事件，該角色的成果也無法通過 transition。control = receipt 的模式封套九維仍須明確，但不經 dispatch 交易。"
+
+[[rules]]
+id = "G14"
+name = "證據前置"
+trigger = "目前主導者準備分派 reasoning 角色時。"
+action = "分派前先以直接工具完成機械性證據蒐集（資料結構正本、外部系統對照物的解碼、既有實作位置），產出單一證據檔並列入封套 memory.input_files；同時列出仍未確認且會改變設計結論的項目，逐一自行解掉才分派。分派 scrum-master 核對階段出口或結案時，證據另含控制工具 audit-run 對該 run 的輸出（核對階段出口帶 --through-phase，結案不帶），原樣存到 run_root 的 checks 之下並列入同一封套的 memory.input_files；輸出之後 run 狀態又有變動就重跑。"
+verification = "該 stage 的角色成果沒有因為主導者事後補充的事實而需要整份重出；發生時記為返工並在 handoff 的 struggle 登記根因與缺漏的證據項。scrum-master 核對階段出口或結案的封套，memory.input_files 列有 run_id 與 state_version 和分派當下一致的 audit-run 輸出；拿不到輸出時封套寫明原因。"
+
+[[rules]]
+id = "G15"
+name = "前例優先"
+trigger = "需求涉及目標 repo 內已存在同類功能。"
+action = "設計前先搜尋已上線的同群模組，把可沿用的檔案位置、寫法與結論寫入證據檔；沿用既有實作模式，不重新發明。"
+verification = "設計產物明列所參照前例的檔名與行號，或明寫查無前例。"
+
+[[rules]]
+id = "G16"
+name = "過載換道"
+trigger = "受託執行端回報伺服器過載或其他與工作內容無關的終端錯誤。"
+action = "第一次失敗即改變執行條件（降模型層或換執行端），不得在相同條件下重試；同一角色連續三次未取得成果即停止分派並回報使用者。"
+verification = "handoff 的 struggle.attempts 逐次記錄該次改變了哪一項執行條件；沒有兩次 attempts 的執行條件完全相同。"
+
+[[rules]]
+id = "G17"
+name = "契約與改動量相稱"
+trigger = "產出設計契約或實作契約時。"
+action = "契約只寫實作者需要的結論與改動點，推導過程與證據留在證據檔；契約篇幅與預估改動範圍相稱。"
+verification = "契約的每一節都能對應到封套 task.scope 的項目；無法對應者移入證據檔。"
+
+[[rules]]
+id = "G18"
+name = "晚發現範圍預設延後"
+trigger = "North Star 封存後才發現、且會擴大範圍的落差。"
+action = "預設不納入本 run，附納入的代價與風險回報使用者，由使用者明示才擴大；未擴大者寫成獨立 run 的接續文件並登記於 run 紀錄。"
+verification = "run 契約的 North Star 未被改寫；擴大範圍的決定在 run 紀錄留有使用者裁定，未擴大者留有接續文件路徑。"
+
+[[rules]]
+id = "G19"
+name = "改前快照與回復點"
+trigger = "任何工作階段開始時，以及 control = leased 的模式建立 run（claim）時。"
+action = "以暫存 index 把整棵工作樹含未追蹤檔寫成 commit 物件，掛到 refs/snapshots/<kind>/<id>，不動 HEAD、index 與工作區，也不推送；claim 另把 head、snapshot_ref、dirty_files、foreign_dirty_files 與 lkg 寫入 run 契約的 baseline，髒檔不在宣告的 scope 內時拒絕建立 run，除非主導者附理由裁定繼續；封套 fallback.on_failure 必含以 baseline.snapshot_ref 為來源的 git restore 回復指令。control = receipt 的模式以工作階段快照 refs/snapshots/session/<session_id> 為回復來源。"
+verification = "髒樹上 claim 後 refs/snapshots/run/<run_id> 存在且 git restore --source 能還原所點名的檔案；外來髒檔被逐一列出，繼續的裁定與理由留在 run 契約；dispatch 對缺少回復指令的封套不寫入分派事件；超過 14 天的 refs/snapshots 由工作階段開始時的快照工具清除。"

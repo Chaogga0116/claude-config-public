@@ -1,0 +1,369 @@
+{
+  "generated_from": "dev-team/core/workflow.toml",
+  "mode_evaluation_order": [
+    "fix",
+    "nano",
+    "micro",
+    "fast",
+    "full"
+  ],
+  "modes": {
+    "fast": {
+      "control": "leased",
+      "excludes": [
+        "multi-module-with-deployment"
+      ],
+      "match_all": [
+        "backend-interface-or-data-structure",
+        "single-module-scope"
+      ],
+      "match_any": [
+        "add-or-change-backend-interface",
+        "add-or-change-data-structure",
+        "single-module-full-stack"
+      ],
+      "priority": 40,
+      "stages": [
+        "requirements",
+        "architecture",
+        "implementation",
+        "verification"
+      ],
+      "sufficient": []
+    },
+    "fix": {
+      "control": "receipt",
+      "excludes": [
+        "needs-architecture-decision",
+        "needs-new-data-structure",
+        "needs-cross-module-deployment"
+      ],
+      "match_all": [
+        "defect-fix-request",
+        "root-cause-located"
+      ],
+      "match_any": [
+        "frontend-only-impact",
+        "backend-only-impact",
+        "impact-scope-known"
+      ],
+      "priority": 10,
+      "stages": [
+        "implementation",
+        "verification"
+      ],
+      "sufficient": []
+    },
+    "full": {
+      "control": "leased",
+      "excludes": [],
+      "match_all": [
+        "multi-module-requirement",
+        "deployment-or-full-delivery"
+      ],
+      "match_any": [
+        "needs-staged-convergence",
+        "needs-full-documentation",
+        "needs-sprint-governance"
+      ],
+      "priority": 50,
+      "stages": [
+        "requirements",
+        "architecture",
+        "implementation",
+        "verification",
+        "finalization"
+      ],
+      "sufficient": [
+        "needs-sprint-governance"
+      ]
+    },
+    "micro": {
+      "control": "leased",
+      "excludes": [
+        "any-backend-interface-change",
+        "any-data-structure-change",
+        "cross-module-deployment"
+      ],
+      "match_all": [
+        "change-four-to-twenty-files",
+        "no-backend-data-or-deployment"
+      ],
+      "match_any": [
+        "ui-feature",
+        "interaction-flow",
+        "frontend-only-application",
+        "backend-logic-or-service-change"
+      ],
+      "priority": 30,
+      "stages": [
+        "requirements",
+        "acceptance",
+        "implementation",
+        "verification"
+      ],
+      "sufficient": []
+    },
+    "nano": {
+      "control": "receipt",
+      "excludes": [
+        "pure-defect-fix-with-known-root-cause",
+        "needs-multi-role-planning",
+        "needs-deployment-design"
+      ],
+      "match_all": [
+        "change-under-three-files",
+        "no-new-interface-contract",
+        "no-data-structure-change"
+      ],
+      "match_any": [
+        "single-frontend-change",
+        "single-backend-change",
+        "small-config-or-doc-change"
+      ],
+      "priority": 20,
+      "stages": [
+        "implementation"
+      ],
+      "sufficient": []
+    }
+  },
+  "schema_version": "1.0.0",
+  "semantics": {
+    "evaluation": "依 mode_evaluation_order 逐一評估，取第一個通過的模式；全部未通過時不得自行選定模式，依 preflight.no_match_action 處理。",
+    "excludes": "任一條目命中即排除該模式；此條先於其他條件評估，任何情況都不跳過。",
+    "match_all": "全部條目命中才通過；空陣列視為不設限。",
+    "match_any": "至少一個條目命中才通過；空陣列視為不設限。",
+    "sufficient": "任一條目命中即直接判定該模式，跳過 match_all 與 match_any；但不跳過 excludes。空陣列表示該模式沒有充分條件。",
+    "unknown_signal": "未宣告的 signal 一律視為未命中；判定輸入只接受本檔已定義的 signal id，出現未定義 id 即為輸入錯誤並拒絕判定。"
+  },
+  "signals": {
+    "add-or-change-backend-interface": {
+      "modes": [
+        "fast"
+      ],
+      "text": "新增或調整後端介面"
+    },
+    "add-or-change-data-structure": {
+      "modes": [
+        "fast"
+      ],
+      "text": "新增或調整資料結構"
+    },
+    "any-backend-interface-change": {
+      "modes": [
+        "micro"
+      ],
+      "text": "任何後端介面變更"
+    },
+    "any-data-structure-change": {
+      "modes": [
+        "micro"
+      ],
+      "text": "任何資料結構變更"
+    },
+    "backend-interface-or-data-structure": {
+      "modes": [
+        "fast"
+      ],
+      "text": "涉及後端介面或資料結構"
+    },
+    "backend-logic-or-service-change": {
+      "modes": [
+        "micro"
+      ],
+      "text": "後端邏輯或服務變更"
+    },
+    "backend-only-impact": {
+      "modes": [
+        "fix"
+      ],
+      "text": "只影響後端"
+    },
+    "change-four-to-twenty-files": {
+      "modes": [
+        "micro"
+      ],
+      "text": "預估變更四至二十個檔案"
+    },
+    "change-under-three-files": {
+      "modes": [
+        "nano"
+      ],
+      "text": "預估變更不超過三個檔案"
+    },
+    "cross-module-deployment": {
+      "modes": [
+        "micro"
+      ],
+      "text": "跨模組部署"
+    },
+    "defect-fix-request": {
+      "modes": [
+        "fix"
+      ],
+      "text": "需求是修正既有缺陷"
+    },
+    "deployment-or-full-delivery": {
+      "modes": [
+        "full"
+      ],
+      "text": "包含部署或完整交付工作"
+    },
+    "frontend-only-application": {
+      "modes": [
+        "micro"
+      ],
+      "text": "純前端應用"
+    },
+    "frontend-only-impact": {
+      "modes": [
+        "fix"
+      ],
+      "text": "只影響前端"
+    },
+    "impact-scope-known": {
+      "modes": [
+        "fix"
+      ],
+      "text": "影響範圍已明確"
+    },
+    "interaction-flow": {
+      "modes": [
+        "micro"
+      ],
+      "text": "互動流程"
+    },
+    "multi-module-requirement": {
+      "modes": [
+        "full"
+      ],
+      "text": "需求跨多個模組"
+    },
+    "multi-module-with-deployment": {
+      "modes": [
+        "fast"
+      ],
+      "text": "多模組且包含部署工作"
+    },
+    "needs-architecture-decision": {
+      "modes": [
+        "fix"
+      ],
+      "text": "需要新增架構決策"
+    },
+    "needs-cross-module-deployment": {
+      "modes": [
+        "fix"
+      ],
+      "text": "需要跨模組部署設計"
+    },
+    "needs-deployment-design": {
+      "modes": [
+        "nano"
+      ],
+      "text": "需要部署設計"
+    },
+    "needs-full-documentation": {
+      "modes": [
+        "full"
+      ],
+      "text": "需要同步完整文件"
+    },
+    "needs-multi-role-planning": {
+      "modes": [
+        "nano"
+      ],
+      "text": "需要多角色規劃"
+    },
+    "needs-new-data-structure": {
+      "modes": [
+        "fix"
+      ],
+      "text": "需要新增資料結構"
+    },
+    "needs-sprint-governance": {
+      "modes": [
+        "full"
+      ],
+      "text": "需要切分多個 Sprint"
+    },
+    "needs-staged-convergence": {
+      "modes": [
+        "full"
+      ],
+      "text": "需要多階段收斂"
+    },
+    "no-backend-data-or-deployment": {
+      "modes": [
+        "micro"
+      ],
+      "text": "不涉及後端介面、資料結構或部署"
+    },
+    "no-data-structure-change": {
+      "modes": [
+        "nano"
+      ],
+      "text": "不新增或修改資料結構"
+    },
+    "no-new-interface-contract": {
+      "modes": [
+        "nano"
+      ],
+      "text": "不新增介面契約"
+    },
+    "pure-defect-fix-with-known-root-cause": {
+      "modes": [
+        "nano"
+      ],
+      "text": "根因已知的純缺陷修正"
+    },
+    "root-cause-located": {
+      "modes": [
+        "fix"
+      ],
+      "text": "根因已知或可直接定位受影響層"
+    },
+    "single-backend-change": {
+      "modes": [
+        "nano"
+      ],
+      "text": "單一後端變更"
+    },
+    "single-frontend-change": {
+      "modes": [
+        "nano"
+      ],
+      "text": "單一前端變更"
+    },
+    "single-module-full-stack": {
+      "modes": [
+        "fast"
+      ],
+      "text": "單模組前後端串接"
+    },
+    "single-module-scope": {
+      "modes": [
+        "fast"
+      ],
+      "text": "範圍限於單一模組"
+    },
+    "small-config-or-doc-change": {
+      "modes": [
+        "nano"
+      ],
+      "text": "小型設定或文件變更"
+    },
+    "ui-feature": {
+      "modes": [
+        "micro"
+      ],
+      "text": "介面功能"
+    }
+  },
+  "source_digest": "51319075b0114ae89ab0c901e9ff82d35da550e790dbcd809450926ba0c9bc8c",
+  "verification": {
+    "rework_limit": 3
+  },
+  "x-generated": "由 scripts/render_dev_team.py 產生；禁止手改；來源 SHA-256: 3e33f0ff0cbe25ec6c7f48270cf0b49bb8ae83d4f513d1d7c16e57b60f4872b9"
+}

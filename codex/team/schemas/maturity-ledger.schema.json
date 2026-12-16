@@ -1,0 +1,358 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://dev-team.local/schemas/maturity-ledger.schema.json",
+  "title": "dev-team 專案成熟度台帳",
+  "description": "專案內各功能群的 release 結果與升級否決事件；只由 dev_team_control.py 寫入，強制狀態由事件重播推導。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "groups",
+    "imports",
+    "created_at",
+    "updated_at"
+  ],
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "const": "1.1.0"
+    },
+    "imports": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/importEvent"
+      }
+    },
+    "groups": {
+      "type": "object",
+      "additionalProperties": {
+        "$ref": "#/$defs/groupLedger"
+      }
+    },
+    "created_at": {
+      "type": "string",
+      "minLength": 1
+    },
+    "updated_at": {
+      "type": "string",
+      "minLength": 1
+    }
+  },
+  "$defs": {
+    "importEvent": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "source_ledger",
+        "source_digest",
+        "imported_at",
+        "imported_run_ids"
+      ],
+      "properties": {
+        "source_ledger": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "^(?:[A-Za-z]:/|/)[^\\\\]+$"
+        },
+        "source_digest": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "imported_at": {
+          "type": "string",
+          "minLength": 1
+        },
+        "imported_run_ids": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/identifier"
+          }
+        }
+      }
+    },
+    "identifier": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9._-]*$"
+    },
+    "leaderRef": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "actor_id",
+        "driver",
+        "session_id"
+      ],
+      "properties": {
+        "actor_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "driver": {
+          "type": "string",
+          "minLength": 1
+        },
+        "session_id": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "groupLedger": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "functional_group",
+        "outcomes",
+        "overrides"
+      ],
+      "properties": {
+        "functional_group": {
+          "$ref": "#/$defs/identifier"
+        },
+        "outcomes": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/outcome"
+          }
+        },
+        "overrides": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/overrideEvent"
+          }
+        }
+      }
+    },
+    "outcome": {
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "classification": {
+                "const": "abandoned"
+              }
+            },
+            "required": [
+              "classification"
+            ]
+          },
+          "then": {
+            "required": [
+              "abandon_reason"
+            ]
+          },
+          "else": {
+            "not": {
+              "required": [
+                "abandon_reason"
+              ]
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "release_incomplete_reason"
+            ]
+          },
+          "then": {
+            "properties": {
+              "classification": {
+                "const": "unmet"
+              }
+            }
+          }
+        }
+      ],
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "run_id",
+        "task_id",
+        "mode",
+        "group_source",
+        "classification",
+        "released_at",
+        "verification_source",
+        "verifier",
+        "highest_verification_round",
+        "token_status",
+        "token_overrun",
+        "usage_unavailable",
+        "empty_run",
+        "incomplete_stages",
+        "anomalies",
+        "reasons"
+      ],
+      "properties": {
+        "run_id": {
+          "$ref": "#/$defs/identifier"
+        },
+        "task_id": {
+          "$ref": "#/$defs/identifier"
+        },
+        "mode": {
+          "$ref": "#/$defs/identifier"
+        },
+        "group_source": {
+          "type": "string",
+          "enum": [
+            "declared",
+            "legacy-derived"
+          ]
+        },
+        "abandon_reason": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
+        },
+        "release_incomplete_reason": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
+        },
+        "classification": {
+          "type": "string",
+          "enum": [
+            "first_pass",
+            "unmet",
+            "abandoned"
+          ]
+        },
+        "released_at": {
+          "type": "string",
+          "minLength": 1
+        },
+        "verification_source": {
+          "type": "string",
+          "enum": [
+            "qa",
+            "leader",
+            "none"
+          ]
+        },
+        "verifier": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "kind",
+                "id",
+                "handoff_file"
+              ],
+              "properties": {
+                "kind": {
+                  "type": "string",
+                  "enum": [
+                    "role",
+                    "leader"
+                  ]
+                },
+                "id": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "handoff_file": {
+                  "type": "string",
+                  "minLength": 1,
+                  "pattern": "^[^\\\\]+$"
+                }
+              }
+            }
+          ]
+        },
+        "highest_verification_round": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "integer",
+              "minimum": 1
+            }
+          ]
+        },
+        "token_status": {
+          "type": "string",
+          "enum": [
+            "within_limit",
+            "overrun",
+            "unknown"
+          ]
+        },
+        "token_overrun": {
+          "type": "boolean"
+        },
+        "usage_unavailable": {
+          "type": "boolean"
+        },
+        "empty_run": {
+          "type": "boolean"
+        },
+        "incomplete_stages": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/identifier"
+          }
+        },
+        "anomalies": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/identifier"
+          }
+        },
+        "reasons": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/identifier"
+          }
+        }
+      }
+    },
+    "overrideEvent": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "run_id",
+        "reason",
+        "occurred_at",
+        "actor",
+        "triggering_run_ids"
+      ],
+      "properties": {
+        "run_id": {
+          "$ref": "#/$defs/identifier"
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
+        },
+        "occurred_at": {
+          "type": "string",
+          "minLength": 1
+        },
+        "actor": {
+          "$ref": "#/$defs/leaderRef"
+        },
+        "triggering_run_ids": {
+          "type": "array",
+          "minItems": 2,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/identifier"
+          }
+        }
+      }
+    }
+  },
+  "x-generated": "由 scripts/render_dev_team.py 產生；禁止手改；來源 SHA-256: 3e33f0ff0cbe25ec6c7f48270cf0b49bb8ae83d4f513d1d7c16e57b60f4872b9"
+}
